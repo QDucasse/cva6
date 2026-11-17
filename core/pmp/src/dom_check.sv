@@ -9,7 +9,7 @@ module dom_check
 #(
     parameter config_pkg::cva6_cfg_t CVA6Cfg = config_pkg::cva6_cfg_empty
 ) (
-    // Committed JITDomain state - CSR_REGFILE
+    // JITDomain state, past a decoded domlpad - ID_STAGE
     input jd_state_t state_i,
     // Nothing is checked in debug mode - CSR_REGFILE
     input logic debug_mode_i,

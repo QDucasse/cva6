@@ -82,7 +82,7 @@ module decoder
     input logic vtw_i,
     // Trap sret - CSR_REGFILE
     input logic tsr_i,
-    // JITDomain committed state - CSR_REGFILE
+    // JITDomain state, past the domlpads decoded on lower ports - ID_STAGE
     input ariane_pkg::jd_state_t jd_state_i,
     // Hypervisor user mode - CSR_REGFILE
     input logic hu_i,
@@ -1946,9 +1946,7 @@ module decoder
   // aligned domlpad for the pending domain, with label 0 or the pending label.
   // Debug mode does not need a pad.
   assign jd_lpad_fault = CVA6Cfg.JITDomain && jd_state_i.dpend.valid && !debug_mode_i &&
-      !(!is_compressed_i && pc_i[1:0] == 2'b00 && instruction_i[19:0] == 20'h0205b &&
-        instruction_i[31:29] == jd_state_i.dpend.dom &&
-        (instruction_i[28:20] == 9'd0 || instruction_i[28:20] == jd_state_i.dpend.label));
+      !ariane_pkg::jd_pad_matches(jd_state_i, instruction_i, is_compressed_i, pc_i[1:0]);
 
   // ---------------------
   // Exception handling

@@ -83,6 +83,8 @@ module id_stage #(
     input logic tsr_i,
     // JITDomain committed state - CSR_REGFILE
     input ariane_pkg::jd_state_t jd_state_i,
+    // JITDomain state, past a decoded domlpad - EX_STAGE
+    output ariane_pkg::jd_state_t jd_state_o,
     // Hypervisor user mode - CSR_REGFILE
     input logic hu_i,
     // machine-mode cache block invalidate enable - CSR_REGFILE
@@ -160,6 +162,15 @@ module id_stage #(
   logic                                               is_compressed_zcmt;
   logic                                               stall_macro_deco_zcmt;
   logic              [        CVA6Cfg.XLEN-1:0]       jump_address;
+
+  // JITDomain: the domlpad that the pending entry needs has left the decoder,
+  // so the instructions behind it run in the pending domain. They see the
+  // state that its commit sets, and the pad commits without a flush.
+  logic jd_pad_seen_q, jd_pad_seen_d;
+  ariane_pkg::jd_state_t jd_past_seen_pad;
+  // State seen by the decoder of each port, past the pads on lower ports
+  ariane_pkg::jd_state_t [CVA6Cfg.NrIssuePorts-1:0] jd_state_port;
+  logic [CVA6Cfg.NrIssuePorts-1:0] jd_pad_decoded;
 
   // Decoder signals
   logic              [CVA6Cfg.NrIssuePorts-1:0]       is_illegal_deco;
@@ -354,7 +365,7 @@ module id_stage #(
         .tw_i,
         .vtw_i,
         .tsr_i,
-        .jd_state_i,
+        .jd_state_i                (jd_state_port[i]),
         .hu_i,
         .mcbie_i,
         .scbie_i,
@@ -367,6 +378,37 @@ module id_stage #(
         .is_control_flow_instr_o   (is_control_flow_instr[i]),
         .sdtrig_decoder_action_i   (sdtrig_decoder_action_i[i])
     );
+  end
+
+  // ------------------
+  // JITDomain domlpad
+  // ------------------
+  // Only flushing instructions set a pending entry, so the first instruction
+  // decoded after one must be the pad. Once decoded without an exception, the
+  // pad makes the pending domain current for everything behind it, until a
+  // flush or until it commits.
+  assign jd_past_seen_pad = jd_pad_seen_q && jd_state_i.dpend.valid ?
+                            ariane_pkg::jd_past_pad(jd_state_i) : jd_state_i;
+  for (genvar i = 0; i < CVA6Cfg.NrIssuePorts; i++) begin : gen_jd_pad
+    if (i == 0) begin
+      assign jd_state_port[i] = jd_past_seen_pad;
+    end else begin
+      assign jd_state_port[i] = jd_pad_decoded[i-1] ? ariane_pkg::jd_past_pad(jd_state_port[i-1])
+                                                    : jd_state_port[i-1];
+    end
+    assign jd_pad_decoded[i] = CVA6Cfg.JITDomain && fetch_entry_valid_i[i] && fetch_entry_ready_o[i] &&
+        decoded_instruction_valid[i] && !decoded_instruction[i].ex.valid &&
+        ariane_pkg::jd_pad_matches(jd_state_port[i], instruction_deco[i], is_compressed_deco[i],
+                                   fetch_entry_i[i].address[1:0]);
+  end
+
+  assign jd_pad_seen_d = CVA6Cfg.JITDomain && jd_state_i.dpend.valid && !flush_i &&
+                         (jd_pad_seen_q || |jd_pad_decoded);
+  assign jd_state_o = jd_past_seen_pad;
+
+  always_ff @(posedge clk_i or negedge rst_ni) begin
+    if (~rst_ni) jd_pad_seen_q <= 1'b0;
+    else jd_pad_seen_q <= jd_pad_seen_d;
   end
 
   // ------------------

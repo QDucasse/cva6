@@ -42,7 +42,7 @@ module ex_stage
     input logic flush_i,
     // Debug mode is enabled - CSR_REGFILE
     input logic debug_mode_i,
-    // JITDomain committed state - CSR_REGFILE
+    // JITDomain state, past a decoded domlpad - ID_STAGE
     input ariane_pkg::jd_state_t jd_state_i,
     // JITDomain DRS pointer - CSR_REGFILE
     input logic [CVA6Cfg.XLEN-1:0] jd_dsp_i,

@@ -2285,8 +2285,10 @@ module csr_regfile
     // JITDomain transitions
     // ---------------------------
     // domcall, domret and a matching domlpad update the domain state when they
-    // commit. The store of domcall commits in the same cycle, so the pipeline
-    // is flushed and redirected in the next one.
+    // commit. domcall and domret then flush the pipeline and redirect it in the
+    // next cycle, since the store of domcall commits in the same cycle. The
+    // instructions behind a matching domlpad already run in its domain (see
+    // id_stage), so it does not flush.
     jd_commit = 1'b0;
     jd_target = '0;
     if (CVA6Cfg.JITDomain && commit_ack_i[0] && !ex_i.valid) begin
@@ -2310,8 +2312,6 @@ module csr_regfile
         // without a pending entry, domlpad is a no-op
         DOMLPAD: begin
           if (jd_dpend_q.valid) begin
-            jd_commit   = 1'b1;
-            jd_target   = commit_instr_i.pc + 4;
             jd_curdom_d = jd_dpend_q.dom;
             jd_dpend_d  = '0;
           end

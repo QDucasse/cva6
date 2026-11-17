@@ -350,8 +350,9 @@ module commit_stage
                                 && !(commit_instr_i[0].fu inside {CSR})
                                 && !flush_dcache_i
                                 && !(CVA6Cfg.RVA && instr_0_is_amo)
-                                // a domain transition redirects and flushes after it commits
-                                && !(CVA6Cfg.JITDomain && is_jd_transition(commit_instr_i[0].op))
+                                // domcall and domret redirect and flush after they commit,
+                                // and the CSR file only commits transitions on port 0
+                                && !(CVA6Cfg.JITDomain && commit_instr_i[0].op inside {DOMCALL, DOMRET})
                                 && !(CVA6Cfg.JITDomain && is_jd_transition(commit_instr_i[1].op))
                                 && !single_step_i
                                 && !(CVA6Cfg.Sdtrig && sdtrig_commit_icount_valid_i && sdtrig_commit_icount_nr_instr_i < CVA6Cfg.NrCommitPorts)

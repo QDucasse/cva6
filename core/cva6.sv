@@ -650,9 +650,11 @@ module cva6
   logic flush_csr_ctrl;
   // JITDomain
   ariane_pkg::jd_state_t jd_state;
+  // past a decoded domlpad, for the access checks
+  ariane_pkg::jd_state_t jd_state_id_ex;
   logic [CVA6Cfg.XLEN-1:0] jd_dsp;
   logic jd_flush_tlb_csr_ctrl;
-  // a domain transition redirects like a trap return, one cycle after it commits
+  // domcall and domret redirect like a trap return, one cycle after they commit
   logic jd_redirect;
   logic [CVA6Cfg.VLEN-1:0] jd_redirect_pc;
   logic eret_pcgen;
@@ -797,6 +799,7 @@ module cva6
       .vtw_i                  (vtw_csr_id),
       .tsr_i                  (tsr_csr_id),
       .jd_state_i             (jd_state),
+      .jd_state_o             (jd_state_id_ex),
       .hu_i                   (hu),
       .mcbie_i                (mcbie),
       .scbie_i                (scbie),
@@ -1019,7 +1022,7 @@ module cva6
       .clk_i(clk_i),
       .rst_ni(rst_ni),
       .debug_mode_i(debug_mode),
-      .jd_state_i(jd_state),
+      .jd_state_i(jd_state_id_ex),
       .jd_dsp_i(jd_dsp),
       .flush_i(flush_ctrl_ex),
       .rs1_forwarding_i(rs1_forwarding_id_ex),

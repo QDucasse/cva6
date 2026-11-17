@@ -168,7 +168,7 @@ module load_store_unit
     input logic           [avoid_neg(CVA6Cfg.NrPMPEntries-1):0][CVA6Cfg.PLEN-3:0] pmpaddr_i,
     // Debug mode - CSR_REGFILE
     input logic debug_mode_i,
-    // JITDomain committed state - CSR_REGFILE
+    // JITDomain state, past a decoded domlpad - ID_STAGE
     input jd_state_t jd_state_i,
     // JITDomain DRS pointer - CSR_REGFILE
     input logic [CVA6Cfg.XLEN-1:0] jd_dsp_i,

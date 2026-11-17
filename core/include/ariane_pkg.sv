@@ -900,8 +900,9 @@ package ariane_pkg;
     JD_DRS        // the implicit DRS access of domcall and domret
   } jd_kind_t;
 
-  // Committed JITDomain state, for the decoder and the access checks.
-  // Unimplemented domains and keys read as zero.
+  // JITDomain state, for the decoder and the access checks. Unimplemented
+  // domains and keys read as zero. The CSR file gives the committed state;
+  // past a decoded domlpad, id_stage gives the state that its commit sets.
   typedef struct packed {
     logic                  en;
     logic                  schk;
@@ -948,5 +949,22 @@ package ariane_pkg;
 
   function automatic logic is_jd_transition(fu_op op);
     return op inside {DOMCALL, DOMRET, DOMLPAD};
+  endfunction
+
+  // The instruction is the domlpad that the pending entry of state needs: 4-byte
+  // aligned, for the pending domain, with label 0 or the pending label
+  function automatic logic jd_pad_matches(jd_state_t state, logic [31:0] instr,
+                                          logic is_compressed, logic [1:0] pc_low);
+    return state.dpend.valid && !is_compressed && pc_low == 2'b00 &&
+        instr[19:0] == 20'h0205b && instr[31:29] == state.dpend.dom &&
+        (instr[28:20] == 9'd0 || instr[28:20] == state.dpend.label);
+  endfunction
+
+  // The state once a matching domlpad commits: the pending domain is current
+  function automatic jd_state_t jd_past_pad(jd_state_t state);
+    jd_state_t past = state;
+    past.curdom = state.dpend.dom;
+    past.dpend  = '0;
+    return past;
   endfunction
 endpackage
