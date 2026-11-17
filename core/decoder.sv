@@ -1934,7 +1934,7 @@ module decoder
     end
 
     // domcall: {dom, label} in bits 63:52, the return address pc + 4 below.
-    // Addresses are canonical, so 52 bits hold them sign-extended.
+    // Addresses fit in 52 bits, sign-extended, room for Sv39 in practice.
     if (CVA6Cfg.JITDomain && jd_domcall) begin
       automatic logic [CVA6Cfg.VLEN-1:0] link = pc_i + 4;
       instruction_o.result = CVA6Cfg.XLEN'({instruction_i[31:20], 52'($signed(link))});
