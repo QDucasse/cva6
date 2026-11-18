@@ -328,7 +328,11 @@ module csr_regfile
   logic [7:0][2:0] jd_dtarget_q, jd_dtarget_d;
   logic [7:0][7:0] jd_dgate_q, jd_dgate_d;
   logic [CVA6Cfg.XLEN-1:0] jd_dsp_q, jd_dsp_d;
-  logic [1:0] jd_dcause_q, jd_dcause_d;
+  logic [CVA6Cfg.XLEN-1:0] jd_dspbase_q, jd_dspbase_d;
+  logic [2:0] jd_dcause_q, jd_dcause_d;
+  // udsp: checked only outside debug mode; a DSP fault (access outside DOM0)
+  // and a DSPRANGE fault (write outside [dsp, dspbase])
+  logic jd_udsp_checked, jd_udsp_dsp_fault, jd_udsp_range_fault;
   logic [2:0] jd_curdom_q, jd_curdom_d;
   riscv::dpend_t jd_dpend_q, jd_dpend_d;
   riscv::dmpcfg_t [15:0] jd_dmpcfg_q, jd_dmpcfg_d;
@@ -496,6 +500,7 @@ module csr_regfile
     // a read access exception can only occur if we attempt to read a CSR which does not exist
     read_access_exception = 1'b0;
     virtual_read_access_exception = 1'b0;
+    jd_udsp_dsp_fault = 1'b0;
     csr_rdata = '0;
     perf_addr_o = csr_addr.address[11:0];
 
@@ -988,6 +993,17 @@ module csr_regfile
         riscv::CSR_DSP:
         if (CVA6Cfg.JITDomain) csr_rdata = jd_dsp_q;
         else read_access_exception = 1'b1;
+        riscv::CSR_DSPBASE:
+        if (CVA6Cfg.JITDomain) csr_rdata = jd_dspbase_q;
+        else read_access_exception = 1'b1;
+        // illegal with EN = 0, a DSP fault outside DOM0; this check covers
+        // writes too, since every CSR instruction reads
+        riscv::CSR_UDSP: begin
+          if (CVA6Cfg.JITDomain && (!jd_udsp_checked || jd_dstatus_q.en)) begin
+            csr_rdata = jd_dsp_q;
+            jd_udsp_dsp_fault = jd_udsp_checked && jd_curdom_q != '0;
+          end else read_access_exception = 1'b1;
+        end
         riscv::CSR_DCAUSE:
         if (CVA6Cfg.JITDomain) csr_rdata = CVA6Cfg.XLEN'(jd_dcause_q);
         else read_access_exception = 1'b1;
@@ -1242,7 +1258,9 @@ module csr_regfile
     jd_dtarget_d   = jd_dtarget_q;
     jd_dgate_d     = jd_dgate_q;
     jd_dsp_d       = jd_dsp_q;
+    jd_dspbase_d   = jd_dspbase_q;
     jd_dcause_d    = jd_dcause_q;
+    jd_udsp_range_fault = 1'b0;
     jd_curdom_d    = jd_curdom_q;
     jd_dpend_d     = jd_dpend_q;
     jd_dmpcfg_d    = jd_dmpcfg_q;
@@ -2082,6 +2100,24 @@ module csr_regfile
             flush_o  = 1'b1;
           end else update_access_exception = 1'b1;
         end
+        riscv::CSR_DSPBASE: begin
+          if (CVA6Cfg.JITDomain) begin
+            jd_dspbase_d = csr_wdata;
+            flush_o      = 1'b1;
+          end else update_access_exception = 1'b1;
+        end
+        // csr_wdata is the value the instruction writes, already merged with
+        // dsp for csrrs/csrrc; the read side raised EN and DSP faults
+        riscv::CSR_UDSP: begin
+          if (CVA6Cfg.JITDomain && (!jd_udsp_checked || jd_dstatus_q.en)) begin
+            if (jd_udsp_checked && (csr_wdata < jd_dsp_q || csr_wdata > jd_dspbase_q)) begin
+              jd_udsp_range_fault = 1'b1;
+            end else if (!jd_udsp_dsp_fault) begin
+              jd_dsp_d = csr_wdata;
+              flush_o  = 1'b1;
+            end
+          end else update_access_exception = 1'b1;
+        end
         // a locked nibble cannot be written until reset
         riscv::CSR_DMPCFG0: begin
           if (CVA6Cfg.JITDomain) begin
@@ -2480,7 +2516,7 @@ module csr_regfile
         jd_curdom_d = '0;
         jd_dpend_d  = '0;
         if (ex_i.cause == riscv::DOMAIN_CFI_FAULT) begin
-          jd_dcause_d = ex_i.tval[1:0];
+          jd_dcause_d = ex_i.tval[2:0];
           if (CVA6Cfg.RVS && trap_to_priv_lvl == riscv::PRIV_LVL_S) begin
             stval_d = {{CVA6Cfg.XLEN - CVA6Cfg.VLEN{pc_i[CVA6Cfg.VLEN-1]}}, pc_i};
           end else if (CVA6Cfg.TvalEn) begin
@@ -2930,7 +2966,18 @@ module csr_regfile
       csr_exception_o.cause = riscv::VIRTUAL_INSTRUCTION;
       csr_exception_o.valid = 1'b1;
     end
+
+    // udsp: a domain CFI fault, its subcode in tval like the other ones. DSP
+    // ranks before DSPRANGE, which only a DOM0 write can raise.
+    if (CVA6Cfg.JITDomain && !csr_exception_o.valid && (jd_udsp_dsp_fault || jd_udsp_range_fault)) begin
+      csr_exception_o.cause = riscv::DOMAIN_CFI_FAULT;
+      csr_exception_o.tval = CVA6Cfg.XLEN'(jd_udsp_dsp_fault ? riscv::DCAUSE_DSP : riscv::DCAUSE_DSPRANGE);
+      csr_exception_o.valid = 1'b1;
+    end
   end
+
+  // the debugger accesses udsp as a plain alias of dsp
+  assign jd_udsp_checked = !(CVA6Cfg.DebugEn && debug_mode_q);
 
   // -------------------
   // Wait for Interrupt
@@ -3131,6 +3178,7 @@ module csr_regfile
       jd_dtarget_q  <= jd_dtarget_identity();
       jd_dgate_q    <= '0;
       jd_dsp_q      <= '0;
+      jd_dspbase_q  <= '0;
       jd_dcause_q   <= '0;
       jd_curdom_q   <= '0;
       jd_dpend_q    <= '0;
@@ -3142,6 +3190,7 @@ module csr_regfile
       jd_dtarget_q  <= jd_dtarget_d;
       jd_dgate_q    <= jd_dgate_d;
       jd_dsp_q      <= jd_dsp_d;
+      jd_dspbase_q  <= jd_dspbase_d;
       jd_dcause_q   <= jd_dcause_d;
       jd_curdom_q   <= jd_curdom_d;
       jd_dpend_q    <= jd_dpend_d;

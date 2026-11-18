@@ -358,9 +358,11 @@ package riscv;
   } dmpcfg_t;
 
   // dcause subcodes of a domain CFI fault
-  localparam logic [1:0] DCAUSE_LPAD = 2'd1;
-  localparam logic [1:0] DCAUSE_DRS = 2'd2;
-  localparam logic [1:0] DCAUSE_GATE = 2'd3;
+  localparam logic [2:0] DCAUSE_LPAD = 3'd1;
+  localparam logic [2:0] DCAUSE_DRS = 3'd2;
+  localparam logic [2:0] DCAUSE_GATE = 3'd3;
+  localparam logic [2:0] DCAUSE_DSP = 3'd4;  // a udsp access outside DOM0
+  localparam logic [2:0] DCAUSE_DSPRANGE = 3'd5;  // a udsp write outside [dsp, dspbase]
 
   // DRS record: caller domain in bits 63:61, return pc in bits 60:0
   localparam int unsigned DRS_PC_BITS = 61;
@@ -692,6 +694,8 @@ package riscv;
     CSR_DTARGET          = 12'h5C4,
     CSR_DGATE            = 12'h5C5,
     CSR_DSP              = 12'h5C6,
+    CSR_DSPBASE          = 12'h5C7,
+    CSR_UDSP             = 12'h8C6,
     CSR_DCAUSE           = 12'hDC0,
     CSR_CURDOM           = 12'hCC0,
     CSR_DMPCFG0          = 12'h7C3,

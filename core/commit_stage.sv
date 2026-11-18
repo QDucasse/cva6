@@ -437,6 +437,10 @@ module commit_stage
         // the instruction bits from the ID stage. If a earlier exception happened we don't care
         // as we will overwrite it anyway in the next IF bl
         exception_o.tval = (CVA6Cfg.TvalEn) ? commit_instr_i[0].ex.tval : '0;
+        // a domain CFI fault on udsp carries its subcode in tval
+        if (CVA6Cfg.JITDomain && csr_exception_i.cause == riscv::DOMAIN_CFI_FAULT) begin
+          exception_o.tval = csr_exception_i.tval;
+        end
         if (CVA6Cfg.RVH) begin
           exception_o.tinst = commit_instr_i[0].ex.tinst;
           exception_o.tval2 = commit_instr_i[0].ex.tval2;
