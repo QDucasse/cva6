@@ -86,7 +86,7 @@ module dom_check_tb
     if (drs_access) return key == state.drskey;
     checked = priv == riscv::PRIV_LVL_U || (priv == riscv::PRIV_LVL_S && state.schk) ||
               (priv == riscv::PRIV_LVL_M && pmp_locked);
-    if (key == state.drskey && priv == riscv::PRIV_LVL_U) return 0;
+    if (key == state.drskey && checked) return 0;
     // Unimplemented keys have no rights; the matrix itself is legal (zero
     // outside the implemented rows and columns)
     if (checked && (rights_cell(e, key) & want) != want) return 0;

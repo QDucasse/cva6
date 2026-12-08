@@ -54,9 +54,8 @@ module dom_check
         // Implicit DRS accesses must hit DRS pages
         allow_o = drs_page;
       end else begin
-        // Nothing else may touch DRS pages from U mode
-        if (drs_page && priv_lvl_i == riscv::PRIV_LVL_U) allow_o = 1'b0;
-        if (checked && (rights & need_i) != need_i) allow_o = 1'b0;
+        // No checked access may touch DRS pages, whatever the rights
+        if (checked && (drs_page || (rights & need_i) != need_i)) allow_o = 1'b0;
       end
     end
   end
