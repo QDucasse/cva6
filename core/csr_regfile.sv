@@ -2445,6 +2445,9 @@ module csr_regfile
                                 riscv::INSTR_GUEST_PAGE_FAULT,
                                 riscv::VIRTUAL_INSTRUCTION
                               } || ex_i.cause[CVA6Cfg.XLEN-1])) ? '0 : {{CVA6Cfg.XLEN - 32 {1'b0}}, ex_i.tinst};
+            // A domain access fault's tinst holds its dcause subcode, not a
+            // transformed instruction: write 0, which is always allowed
+            if (CVA6Cfg.JITDomain && ex_i.cause == riscv::DOMAIN_ACCESS_FAULT) htinst_d = '0;
             hstatus_d.spvp = v_q ? priv_lvl_q[0] : hstatus_d.spvp;
             htval_d = {{CVA6Cfg.XLEN - CVA6Cfg.GPLEN + 2{1'b0}}, ex_i.tval2[CVA6Cfg.GPLEN-1:2]};
             hstatus_d.gva = ex_i.gva;
@@ -2493,6 +2496,8 @@ module csr_regfile
                               riscv::INSTR_GUEST_PAGE_FAULT,
                               riscv::VIRTUAL_INSTRUCTION
                             } || ex_i.cause[CVA6Cfg.XLEN-1])) ? '0 : {{CVA6Cfg.XLEN - 32 {1'b0}}, ex_i.tinst};
+          // Likewise for a domain access fault taken to M mode
+          if (CVA6Cfg.JITDomain && ex_i.cause == riscv::DOMAIN_ACCESS_FAULT) mtinst_d = '0;
           mtval2_d = {{CVA6Cfg.XLEN - CVA6Cfg.GPLEN + 2{1'b0}}, ex_i.tval2[CVA6Cfg.GPLEN-1:2]};
           mstatus_d.gva = ex_i.gva;
         end
@@ -2515,6 +2520,8 @@ module csr_regfile
         end
         jd_curdom_d = '0;
         jd_dpend_d  = '0;
+        // A domain access fault carries its subcode in tinst (RIGHTS or ALIGN)
+        if (ex_i.cause == riscv::DOMAIN_ACCESS_FAULT) jd_dcause_d = ex_i.tinst[2:0];
         if (ex_i.cause == riscv::DOMAIN_CFI_FAULT) begin
           jd_dcause_d = ex_i.tval[2:0];
           if (CVA6Cfg.RVS && trap_to_priv_lvl == riscv::PRIV_LVL_S) begin

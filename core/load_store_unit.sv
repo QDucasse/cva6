@@ -792,6 +792,17 @@ module load_store_unit
     assign be_i = be_gen_32(vaddr_i[1:0], extract_transfer_size(lsu_op_i));
   end
 
+  // JITDomain: whether a misaligned access is subject to the alignment rule,
+  // for its effective domain (dtarget[curdom] for a typed access)
+  logic [2:0] jd_align_dom;
+  logic jd_align_checked;
+  assign jd_align_dom = lsu_ctrl.jd_kind == JD_TYPED ? jd_state_i.dtarget[jd_state_i.curdom] :
+                                                       jd_state_i.curdom;
+  assign jd_align_checked = jd_state_i.en && !debug_mode_i && lsu_ctrl.jd_kind != JD_DRS &&
+      (ld_st_priv_lvl_i == riscv::PRIV_LVL_U ||
+       (ld_st_priv_lvl_i == riscv::PRIV_LVL_S && jd_state_i.schk)) &&
+      jd_align_dom != 3'b000;
+
   // ------------------------
   // Misaligned Exception
   // ------------------------
@@ -904,6 +915,18 @@ module load_store_unit
     if (CVA6Cfg.JITDomain && data_misaligned && lsu_ctrl.jd_kind == JD_DRS) begin
       cva6_misaligned_exception.cause = riscv::DOMAIN_CFI_FAULT;
       cva6_misaligned_exception.tval  = CVA6Cfg.XLEN'(riscv::DCAUSE_DRS);
+    end
+
+    // Any other misaligned access whose effective domain is not 0, in U mode
+    // or in S mode with SCHK, is a domain access fault (ALIGN). It ranks with
+    // address-misaligned, before page and access faults. Its dcause subcode
+    // travels to the CSR file in tinst, which only the hypervisor extension
+    // uses otherwise.
+    if (CVA6Cfg.JITDomain && data_misaligned && jd_align_checked) begin
+      cva6_misaligned_exception.cause = riscv::DOMAIN_ACCESS_FAULT;
+      cva6_misaligned_exception.tinst = 32'(riscv::DCAUSE_ALIGN);
+      if (CVA6Cfg.TvalEn)
+        cva6_misaligned_exception.tval = {{CVA6Cfg.XLEN - CVA6Cfg.VLEN{1'b0}}, lsu_ctrl.vaddr};
     end
 
     if (CVA6Cfg.MmuPresent && CVA6Cfg.RVH && en_ld_st_g_translation_i && !en_ld_st_translation_i && lsu_ctrl.g_overflow) begin

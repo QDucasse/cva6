@@ -485,7 +485,8 @@ module load_unit
     ex_o.cause = (sdtrig_load_action_i != '0) ? sdtrig_load_action_i : ex_i.cause;
     ex_o.tval = (CVA6Cfg.TvalEn && (sdtrig_load_action_i != '0)) ? lsu_ctrl_i.vaddr : ex_i.tval;
     ex_o.tval2 = CVA6Cfg.RVH ? ex_i.tval2 : '0;
-    ex_o.tinst = CVA6Cfg.RVH ? ex_i.tinst : '0;
+    // JITDomain: tinst carries the dcause subcode of a domain access fault
+    ex_o.tinst = (CVA6Cfg.RVH || CVA6Cfg.JITDomain) ? ex_i.tinst : '0;
     ex_o.gva = CVA6Cfg.RVH ? ex_i.gva : 1'b0;
     ex_o.timing = (sdtrig_load_stall_i && req_port_i.data_rvalid && sdtrig_load_action_i != '0) ? 1'b1 : 1'b0;
 

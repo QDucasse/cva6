@@ -357,6 +357,9 @@ package riscv;
     logic [2:0] key;
   } dmpcfg_t;
 
+  // dcause subcodes of a domain access fault
+  localparam logic [2:0] DCAUSE_RIGHTS = 3'd0;  // the rights or DRS-page check
+  localparam logic [2:0] DCAUSE_ALIGN = 3'd6;  // a misaligned access whose domain is not 0
   // dcause subcodes of a domain CFI fault
   localparam logic [2:0] DCAUSE_LPAD = 3'd1;
   localparam logic [2:0] DCAUSE_DRS = 3'd2;

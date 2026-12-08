@@ -190,9 +190,12 @@ module pmp_data_if
     // If translation is not enabled, check the paddr immediately against PMPs
     // A misaligned exception has higher priority than an access fault, so don't
     // overwrite it (RISC-V privilege spec, simultaneous trap cause priority).
+    // Nor the JITDomain fault that replaces it (ALIGN), the only domain
+    // access fault raised before this point.
     if (lsu_valid_i && !data_allow_o &&
         !(lsu_exception_i.valid &&
-          (lsu_exception_i.cause inside {riscv::LD_ADDR_MISALIGNED, riscv::ST_ADDR_MISALIGNED}))) begin
+          (lsu_exception_i.cause inside {riscv::LD_ADDR_MISALIGNED, riscv::ST_ADDR_MISALIGNED,
+                                         riscv::DOMAIN_ACCESS_FAULT}))) begin
       lsu_exception_o.valid = 1'b1;
 
       if (CVA6Cfg.TvalEn) begin
@@ -220,6 +223,8 @@ module pmp_data_if
         lsu_exception_o.valid = 1'b1;
         lsu_exception_o.cause = riscv::DOMAIN_ACCESS_FAULT;
         if (CVA6Cfg.TvalEn) lsu_exception_o.tval = lsu_vaddr_xlen;
+        // dcause subcode, see the misaligned detection in load_store_unit
+        lsu_exception_o.tinst = 32'(riscv::DCAUSE_RIGHTS);
       end
       if (lsu_jd_kind_i == JD_DRS && lsu_exception_o.valid &&
           lsu_exception_o.cause inside {riscv::LD_ACCESS_FAULT, riscv::ST_ACCESS_FAULT,
